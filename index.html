@@ -4355,29 +4355,40 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(-
         <label class="f">Compte à rebours<select data-k="count" data-num><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option></select></label>
         <label class="f">Qualité<select data-k="quality" data-num><option value="720">720p</option><option value="1080">1080p</option></select></label>
       </div>
+      <label class="f">Cadence de capture (pour le ralenti)<select data-k="fps" data-num><option value="30">30 i/s – standard</option><option value="60">60 i/s</option><option value="120">120 i/s – ralenti fluide</option><option value="240">240 i/s – super ralenti</option></select></label>
+      <p class="note" style="margin:0" id="fpsNote">La cadence réellement obtenue dépend du téléphone et du navigateur. Elle s'affiche en haut de l'écran du booth, et sur chaque vidéo. À 120 ou 240 i/s, choisissez l'effet « Super ralenti » et la qualité 720p.</p>
       <label class="check"><input type="checkbox" data-k="motion"> Démarrer seul quand quelqu'un monte sur la plateforme</label>
       <p class="note" style="margin:0">Une télécommande Bluetooth qui envoie Entrée ou Espace lance aussi la prise.</p>
     </div>
 
     <div class="card">
       <h2>Habillage</h2>
-      <div class="row">
-        <input type="color" data-k="color" aria-label="Couleur de l'habillage">
-        <div class="swatches" id="swatches"></div>
+      <label class="check"><input type="radio" name="ovmode" value="integre"> Habillage intégré (bordure ou bandeau, nom, logo)</label>
+      <label class="check"><input type="radio" name="ovmode" value="png"> Mon visuel PNG, qui remplace l'habillage</label>
+      <div id="ovPng" class="card" style="background:#141418" hidden>
+        <div class="assetrow">
+          <img id="framePrev" alt="Visuel choisi" hidden>
+          <span class="btn filebtn">Choisir mon PNG<input type="file" accept="image/png" id="frameIn"></span>
+          <button type="button" id="frameDel" class="ghost danger" hidden>Retirer</button>
+        </div>
+        <p class="note" style="margin:0">Format vertical 1080 × 1920 px, avec des zones transparentes là où la vidéo doit apparaître. Le gabarit montre la zone sûre où placer textes et logos.</p>
+        <button type="button" id="tplBtn">Télécharger le gabarit 1080 × 1920</button>
+        <p class="note" id="pngWarn" style="margin:0;color:var(--warn)" hidden></p>
       </div>
-      <label class="f">Style<select data-k="frameStyle"><option value="bordure">Bordure arrondie</option><option value="bandeau">Bandeau en bas</option><option value="aucun">Aucun</option></select></label>
-      <label class="check"><input type="checkbox" data-k="showName"> Nom de l'événement en haut de la vidéo</label>
+      <div id="ovInteg" style="display:flex;flex-direction:column;gap:14px">
+        <div class="row">
+          <input type="color" data-k="color" aria-label="Couleur de l'habillage">
+          <div class="swatches" id="swatches"></div>
+        </div>
+        <label class="f">Style<select data-k="frameStyle"><option value="bordure">Bordure arrondie</option><option value="bandeau">Bandeau en bas</option><option value="aucun">Aucun</option></select></label>
+        <label class="check"><input type="checkbox" data-k="showName"> Nom de l'événement en haut de la vidéo</label>
+      </div>
       <label class="check"><input type="checkbox" data-k="intro"> Titre en ouverture</label>
       <label class="check"><input type="checkbox" data-k="outro"> Écran de fin avec logo</label>
       <div class="assetrow">
         <img id="logoPrev" alt="Logo choisi" hidden>
         <span class="btn filebtn">Choisir un logo (PNG)<input type="file" accept="image/*" id="logoIn"></span>
         <button type="button" id="logoDel" class="ghost danger" hidden>Retirer</button>
-      </div>
-      <div class="assetrow">
-        <img id="framePrev" alt="Cadre choisi" hidden>
-        <span class="btn filebtn">Cadre PNG 9:16<input type="file" accept="image/png" id="frameIn"></span>
-        <button type="button" id="frameDel" class="ghost danger" hidden>Retirer</button>
       </div>
     </div>
 
@@ -4430,6 +4441,8 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(-
     <div class="sheet" id="camPanel" hidden>
       <label class="f">Caméra<select id="camSel"></select></label>
       <label class="f" id="zoomBox" hidden>Zoom<input type="range" id="zoom"></label>
+      <p class="note" style="margin:0" id="fpsCap"></p>
+      <label class="f">Corriger l'orientation (haute cadence)<select data-k="rot" data-num><option value="0">Aucune</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
       <p class="note" style="margin:0">Choisissez la caméra la plus large (ultra grand-angle) pour faire entrer les invités en entier.</p>
       <div class="row"><button type="button" id="flipBtn">Avant / arrière</button><button type="button" id="camClose" class="primary" style="flex:1">OK</button></div>
     </div>
@@ -4524,7 +4537,8 @@ const DEF = {
   dur: 10, count: 3, quality: 720, motion: false,
   color: '#FF7A1A', frameStyle: 'bordure', showName: true, intro: true, outro: true,
   music: 'rythme', musicStart: 0, retention: 30,
-  cloudName: '', cloudPreset: '', deviceId: '', facing: 'environment', zoom: null
+  cloudName: '', cloudPreset: '', deviceId: '', facing: 'environment', zoom: null,
+  ovMode: 'integre', fps: 30, rot: 0
 };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem('orbit360') || '{}')); } catch (e) { S = Object.assign({}, DEF); }
@@ -4535,6 +4549,7 @@ const PRESETS = {
   dramatique: { label: 'Ralenti dramatique', desc: 'Normal, long ralenti, final accéléré', segs: [[0, .25, 1], [.25, .8, .35], [.8, 1, 1.8]] },
   vague: { label: 'Vitesse variable', desc: 'Alterne ralentis et accélérations', segs: [[0, .2, 1], [.2, .4, .35], [.4, .6, 2], [.6, .8, .35], [.8, 1, 1.8]] },
   boomerang: { label: 'Boomerang', desc: 'Aller, retour rapide, aller', segs: [[0, 1, 1.3], [1, .35, 2.2], [.35, 1, 2.2]] },
+  superralenti: { label: 'Super ralenti', desc: 'Pour 120 ou 240 i/s : 4 fois plus lent', segs: [[0, .2, 1], [.2, .85, .25], [.85, 1, 1.6]] },
   ralenti: { label: 'Ralenti total', desc: 'Toute la prise à 50 %', segs: [[0, 1, .5]] },
   reel: { label: 'Vitesse réelle', desc: 'Sans effet de vitesse', segs: [[0, 1, 1]] },
   perso: { label: 'Personnalisé', desc: 'Vos trois vitesses', segs: null }
@@ -4617,6 +4632,9 @@ async function loadAssets() {
 function syncAssetUI() {
   $('#logoPrev').hidden = !A.logoImg; $('#logoDel').hidden = !A.logoImg; if (A.logoImg) $('#logoPrev').src = A.logoImg.src;
   $('#framePrev').hidden = !A.frameImg; $('#frameDel').hidden = !A.frameImg; if (A.frameImg) $('#framePrev').src = A.frameImg.src;
+  const w = $('#pngWarn');
+  if (A.frameImg && Math.abs(A.frameImg.width / A.frameImg.height - 9 / 16) > 0.02) { w.hidden = false; w.textContent = `Votre PNG fait ${A.frameImg.width} × ${A.frameImg.height} px : il sera recadré au format 9:16. Utilisez 1080 × 1920 px pour un rendu exact.`; }
+  else w.hidden = true;
   $('#musicName').textContent = A.music ? (A.music.name || 'Fichier choisi') : 'Aucun fichier';
 }
 
@@ -4645,7 +4663,9 @@ function drawLogo(ctx, cx, bottom, maxW, maxH) {
 function drawOverlay(ctx, W, H, tSec, withIntro) {
   const k = W / 720, col = S.color;
   ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  if (A.frameImg) ctx.drawImage(A.frameImg, 0, 0, W, H);
+  if (S.ovMode === 'png') {
+    if (A.frameImg && A.frameImg.width) drawCover(ctx, A.frameImg, A.frameImg.width, A.frameImg.height, W, H, false);
+  } else {
   if (S.frameStyle === 'bordure') { ctx.lineWidth = 14 * k; ctx.strokeStyle = col; rr(ctx, 22 * k, 22 * k, W - 44 * k, H - 44 * k, 30 * k); ctx.stroke(); }
   let logoBottom = H - 64 * k;
   if (S.frameStyle === 'bandeau') {
@@ -4662,6 +4682,7 @@ function drawOverlay(ctx, W, H, tSec, withIntro) {
     ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
   }
   drawLogo(ctx, W / 2, logoBottom, 180 * k, 110 * k);
+  }
   if (withIntro && S.intro && S.event && tSec < 1.7) {
     const al = tSec < 1.2 ? 1 : Math.max(0, 1 - (tSec - 1.2) / 0.5);
     ctx.globalAlpha = al; ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.fillRect(0, 0, W, H);
@@ -4675,7 +4696,8 @@ function drawOutro(ctx, W, H, u) {
   const k = W / 720, e = Math.min(1, u * 2.2);
   ctx.save();
   ctx.fillStyle = `rgba(17,17,20,${0.86 * e})`; ctx.fillRect(0, 0, W, H);
-  if (S.frameStyle === 'bordure') { ctx.lineWidth = 14 * k; ctx.strokeStyle = S.color; rr(ctx, 22 * k, 22 * k, W - 44 * k, H - 44 * k, 30 * k); ctx.stroke(); }
+  if (S.ovMode === 'png') { if (A.frameImg && A.frameImg.width) drawCover(ctx, A.frameImg, A.frameImg.width, A.frameImg.height, W, H, false); }
+  else if (S.frameStyle === 'bordure') { ctx.lineWidth = 14 * k; ctx.strokeStyle = S.color; rr(ctx, 22 * k, 22 * k, W - 44 * k, H - 44 * k, 30 * k); ctx.stroke(); }
   ctx.globalAlpha = Math.max(0, Math.min(1, (u - 0.15) / 0.35));
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   let y = H * 0.47;
@@ -4727,22 +4749,32 @@ async function buildAudio(dur) {
 
 /* ---------- Caméra ---------- */
 const video = $('#cam'); const ovl = $('#ovl');
-let stream = null, mirror = false, ac = null, wakeLock = null;
+let stream = null, mirror = false, ac = null, wakeLock = null, camMaxFps = 0;
 function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; }
 async function startCamera() {
   stopCamera();
   $('#camErr').hidden = true;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Ce navigateur ne donne pas accès à la caméra. Ouvrez la page en HTTPS dans Chrome.');
-  const c = { audio: false, video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 60 } } };
+  const hi = S.fps >= 120;
+  const c = { audio: false, video: { width: { ideal: hi ? 1280 : 1920 }, height: { ideal: hi ? 720 : 1080 }, frameRate: { ideal: S.fps } } };
   if (S.deviceId) c.video.deviceId = { exact: S.deviceId }; else c.video.facingMode = { ideal: S.facing };
   try { stream = await navigator.mediaDevices.getUserMedia(c); }
   catch (e) { if (S.deviceId) { S.deviceId = ''; save(); return startCamera(); } throw e; }
   video.srcObject = stream; await video.play().catch(() => {});
-  const tr = stream.getVideoTracks()[0]; const st = tr.getSettings ? tr.getSettings() : {};
+  const tr = stream.getVideoTracks()[0]; let st = tr.getSettings ? tr.getSettings() : {};
+  const caps0 = tr.getCapabilities ? tr.getCapabilities() : {};
+  const maxFps = caps0.frameRate && caps0.frameRate.max ? Math.round(caps0.frameRate.max) : 0;
+  if (st.frameRate && st.frameRate < S.fps - 1 && maxFps >= S.fps) {
+    try { await tr.applyConstraints({ frameRate: { exact: S.fps } }); st = tr.getSettings(); } catch (e) { console.warn(e); }
+  }
+  camMaxFps = maxFps;
+  $('#fpsCap').textContent = maxFps ? `Cadence maximale annoncée par cette caméra : ${maxFps} i/s. Demandée : ${S.fps} i/s.` : '';
   mirror = st.facingMode === 'user' || (!S.deviceId && S.facing === 'user' && !st.facingMode);
   video.style.transform = mirror ? 'scaleX(-1)' : '';
   const short = Math.min(st.width || 0, st.height || 0);
-  $('#camInfo').textContent = `${short ? short + 'p' : 'Caméra'} · ${Math.round(st.frameRate || 30)} i/s`;
+  const got = Math.round(st.frameRate || 30);
+  $('#camInfo').textContent = `${short ? short + 'p' : 'Caméra'} · ${got} i/s` + (got < S.fps - 1 ? ` (${S.fps} demandés)` : '');
+  $('#camInfo').style.color = got < S.fps - 1 ? 'var(--warn)' : '';
   const caps = tr.getCapabilities ? tr.getCapabilities() : {};
   const z = $('#zoom');
   if (caps.zoom && caps.zoom.max > caps.zoom.min) {
@@ -4866,20 +4898,117 @@ function record(seconds, W, H) {
   });
 }
 
+/* ---------- Capture haute cadence (WebCodecs) ---------- */
+const canFast = () => 'MediaStreamTrackProcessor' in window && 'VideoEncoder' in window && 'VideoDecoder' in window && 'EncodedVideoChunk' in window;
+function drawRot(ctx, src, sw, sh, W, H, flip, rot) {
+  const r = ((rot % 360) + 360) % 360, side = r % 180 !== 0;
+  const ew = side ? sh : sw, eh = side ? sw : sh, s = Math.max(W / ew, H / eh);
+  ctx.save(); ctx.translate(W / 2, H / 2); if (flip) ctx.scale(-1, 1); ctx.rotate(r * Math.PI / 180);
+  ctx.drawImage(src, -sw * s / 2, -sh * s / 2, sw * s, sh * s); ctx.restore();
+}
+async function pickCaptureCodec(W, H) {
+  const base = { width: W, height: H, bitrate: W >= 1080 ? 60e6 : 30e6, framerate: Math.max(30, S.fps), latencyMode: 'realtime', avc: { format: 'annexb' } };
+  for (const codec of ['avc1.42E028', 'avc1.4d0028', 'avc1.640028', 'avc1.42E01F']) {
+    for (const hw of ['prefer-hardware', 'no-preference']) {
+      const cfg = Object.assign({ codec, hardwareAcceleration: hw }, base);
+      try {
+        const e = await VideoEncoder.isConfigSupported(cfg);
+        const d = await VideoDecoder.isConfigSupported({ codec, codedWidth: W, codedHeight: H });
+        if (e.supported && d.supported) return cfg;
+      } catch (e) {}
+    }
+  }
+  return null;
+}
+async function recordFast(seconds, W, H) {
+  const cfg = await pickCaptureCodec(W, H);
+  if (!cfg) return null;
+  const track = stream.getVideoTracks()[0].clone();
+  const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d', { alpha: false, desynchronized: true });
+  const chunks = []; let err = null;
+  const enc = new VideoEncoder({
+    output: (ch) => { const d = new Uint8Array(ch.byteLength); ch.copyTo(d); chunks.push({ ts: ch.timestamp, data: d }); },
+    error: (e) => { err = e; }
+  });
+  enc.configure(cfg);
+  const vidPortrait = video.videoHeight > video.videoWidth;
+  let t0 = null, autoRot = null, n = 0, dropped = 0, stop = false;
+  const timer = setTimeout(() => { stop = true; reader.cancel().catch(() => {}); }, (seconds + 4) * 1000);
+  try {
+    while (!stop) {
+      const { value: f, done } = await reader.read();
+      if (done || !f) break;
+      if (t0 === null) t0 = f.timestamp;
+      const t = (f.timestamp - t0) / 1e6;
+      if (t >= seconds) { f.close(); break; }
+      if (autoRot === null) autoRot = ((f.displayHeight > f.displayWidth) !== vidPortrait && video.videoWidth) ? 90 : 0;
+      if (enc.encodeQueueSize > 6 || err) { dropped++; f.close(); continue; }
+      drawRot(ctx, f, f.displayWidth, f.displayHeight, W, H, mirror, autoRot + (+S.rot || 0));
+      f.close();
+      const vf = new VideoFrame(cv, { timestamp: Math.round(t * 1e6) });
+      enc.encode(vf, { keyFrame: true }); vf.close(); n++;
+      if (n % 6 === 0) { $('#recBar').style.width = (100 * t / seconds).toFixed(1) + '%'; $('#recLeft').textContent = Math.ceil(seconds - t) + ' s'; }
+    }
+  } finally {
+    clearTimeout(timer);
+    try { reader.cancel(); } catch (e) {}
+    track.stop();
+  }
+  try { await enc.flush(); } catch (e) { err = err || e; }
+  try { enc.close(); } catch (e) {}
+  if (err && chunks.length < 8) throw err;
+  chunks.sort((a, b) => a.ts - b.ts);
+  console.info(`Capture rapide : ${chunks.length} images, ${dropped} perdues`);
+  return { kind: 'chunks', codec: cfg.codec, W, H, dropped, frames: chunks.map((c) => ({ t: c.ts / 1e6, chunk: c })) };
+}
+
+/* ---------- Sources d'images pour le rendu ---------- */
+class JpegSource {
+  constructor(frames) { this.f = frames; }
+  get(i) { return createImageBitmap(this.f[i].blob); }
+  close() {}
+}
+class ChunkSource {
+  constructor(rec) {
+    this.f = rec.frames; this.waiting = []; this.err = null;
+    this.dec = new VideoDecoder({
+      output: (vf) => { const r = this.waiting.shift(); if (r) r(vf); else vf.close(); },
+      error: (e) => { this.err = e; this.waiting.splice(0).forEach((r) => r(null)); }
+    });
+    this.dec.configure({ codec: rec.codec, codedWidth: rec.W, codedHeight: rec.H, optimizeForLatency: true });
+  }
+  async get(i) {
+    if (this.err) throw this.err;
+    const c = this.f[i].chunk;
+    const p = new Promise((r) => this.waiting.push(r));
+    this.dec.decode(new EncodedVideoChunk({ type: 'key', timestamp: c.ts, data: c.data }));
+    await this.dec.flush();
+    const vf = await p;
+    if (!vf) throw this.err || new Error('Décodage impossible');
+    return vf;
+  }
+  close() { try { this.dec.close(); } catch (e) {} }
+}
+
 /* ---------- Rendu ---------- */
 class Renderer {
-  constructor(frames, tl, W, H, outroN) {
+  constructor(src, tl, W, H, outroN) {
+    const frames = src.f; this.src = src;
     this.f = frames; this.tl = tl; this.W = W; this.H = H; this.outroN = outroN;
     this.cv = document.createElement('canvas'); this.cv.width = W; this.cv.height = H;
     this.ctx = this.cv.getContext('2d');
     this.cache = new Map();
     this.thumbAt = Math.max(0, Math.floor(tl.length * 0.45)); this.thumbP = null;
     this.lastIdx = tl.length ? this.idx(tl[tl.length - 1].t) : frames.length - 1;
+    const D = frames[frames.length - 1].t || 1;
+    this.capFps = (frames.length - 1) / D;
   }
   idx(t) { let lo = 0, hi = this.f.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (this.f[m].t <= t) lo = m; else hi = m - 1; } return lo; }
   async bm(i) {
     i = Math.max(0, Math.min(this.f.length - 1, i));
-    let b = this.cache.get(i); if (!b) { b = await createImageBitmap(this.f[i].blob); this.cache.set(i, b); }
+    let b = this.cache.get(i); if (!b) { b = await this.src.get(i); this.cache.set(i, b); }
     return b;
   }
   evict(c) { for (const [k, b] of this.cache) if (Math.abs(k - c) > 4) { b.close && b.close(); this.cache.delete(k); } }
@@ -4890,7 +5019,7 @@ class Renderer {
       const { t, sp } = this.tl[k]; const i = this.idx(t);
       ctx.drawImage(await this.bm(i), 0, 0, W, H);
       const a = this.f[i], b = this.f[i + 1];
-      if (b && sp < 0.85 && b.t > a.t) {
+      if (b && this.capFps * sp / FPS < 1.05 && b.t > a.t) {
         const al = (t - a.t) / (b.t - a.t);
         if (al > 0.04) { ctx.globalAlpha = Math.min(1, al); ctx.drawImage(await this.bm(i + 1), 0, 0, W, H); ctx.globalAlpha = 1; }
       }
@@ -4907,7 +5036,7 @@ class Renderer {
       this.thumbP = new Promise((r) => c.toBlob(r, 'image/jpeg', 0.8));
     }
   }
-  close() { for (const b of this.cache.values()) b.close && b.close(); this.cache.clear(); }
+  close() { for (const b of this.cache.values()) b.close && b.close(); this.cache.clear(); this.src.close(); }
 }
 
 async function encodeWebCodecs(r, total, audio, onP) {
@@ -4991,8 +5120,10 @@ function setStep(i, pct) {
   if (pct != null) $('#rBar').style.width = Math.round(pct * 100) + '%';
 }
 
-async function renderAndSave(frames, W, H) {
+async function renderAndSave(cap, W, H) {
   setStep(1, 0.02);
+  const src = cap.kind === 'chunks' ? new ChunkSource(cap) : new JpegSource(cap.frames);
+  const frames = src.f;
   try { await document.fonts.load(`700 40px 'Space Grotesk'`); } catch (e) {}
   if (frames.length < 8) throw new Error("Trop peu d'images ont été capturées. Vérifiez la caméra.");
   const D = frames[frames.length - 1].t;
@@ -5001,7 +5132,8 @@ async function renderAndSave(frames, W, H) {
   const total = tl.length + outroN, durOut = total / FPS;
   const audio = await buildAudio(durOut).catch((e) => { console.warn(e); return null; });
   setStep(2, 0.05);
-  const r = new Renderer(frames, tl, W, H, outroN);
+  const r = new Renderer(src, tl, W, H, outroN);
+  const capFps = Math.round(r.capFps);
   const onP = (p) => { $('#rBar').style.width = Math.round(5 + p * 90) + '%'; $('#rTitle').textContent = `Votre vidéo arrive… ${Math.round(p * 100)} %`; };
   let out = null;
   if ('VideoEncoder' in window && window.Mp4Muxer) {
@@ -5010,7 +5142,7 @@ async function renderAndSave(frames, W, H) {
   if (!out) out = await encodeRealtime(r, total, audio, onP);
   const thumb = r.thumbP ? await r.thumbP : null; r.close();
   setStep(3, 0.97);
-  const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: Date.now(), event: S.event, mime: out.mime, blob: out.blob, thumb, url: null, dur: durOut };
+  const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: Date.now(), event: S.event, mime: out.mime, blob: out.blob, thumb, url: null, dur: durOut, capFps };
   await putVideo(item);
   return item;
 }
@@ -5023,14 +5155,19 @@ async function startSession() {
   for (let n = S.count; n > 0; n--) { $('#cdNum').textContent = n; $('#cdMsg').textContent = n > 1 ? 'Prenez la pose !' : 'C’est parti !'; beep(660, 0.12); await sleep(1000); }
   cd.hidden = true; beep(1046, 0.3); state = 'recording';
   $('#recUI').hidden = false; $('#recBar').style.width = '0%';
-  let frames;
-  try { frames = await record(S.dur, W, H); } finally { $('#recUI').hidden = true; }
+  let cap = null;
+  try {
+    if (S.fps >= 60 && canFast()) {
+      try { cap = await recordFast(S.dur, W, H); } catch (e) { console.warn('Capture rapide impossible', e); cap = null; }
+    }
+    if (!cap) cap = { kind: 'jpeg', frames: await record(S.dur, W, H) };
+  } finally { $('#recUI').hidden = true; }
   beep(523, 0.25); state = 'rendering';
   video.pause();
   show('render'); $('#rBack').hidden = true; $('#rNote').textContent = 'Gardez cette page ouverte.'; $('#rTitle').textContent = 'Votre vidéo arrive…';
   try {
-    const item = await renderAndSave(frames, W, H);
-    frames.length = 0;
+    const item = await renderAndSave(cap, W, H);
+    cap = null;
     showResult(item); processQueue();
   } catch (e) {
     console.error(e);
@@ -5078,17 +5215,34 @@ function showResult(it) {
   const v = $('#out'); v.src = outURL; v.muted = false;
   v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
   const d = new Date(it.created);
-  $('#resMeta').textContent = `${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${Math.round(it.dur || 0)} s`;
+  $('#resMeta').textContent = `${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${Math.round(it.dur || 0)} s` + (it.capFps ? ` · filmé à ${it.capFps} i/s` : '');
   $('#mailTo').value = ''; $('#smsTo').value = '';
   refreshResult();
 }
 let claudeDl = null;
 try { if (window.claude && typeof window.claude.use === 'function') window.claude.use('downloads').then((d) => { claudeDl = d; }).catch(() => {}); } catch (e) {}
-async function download(it) {
-  const name = `${slug(it.event)}-360-${it.id}.${ext(it)}`;
-  if (claudeDl) { try { await claudeDl.save({ filename: name, data: it.blob }); return; } catch (e) { console.warn(e); } }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(it.blob); a.download = name;
+async function saveBlob(blob, name) {
+  if (claudeDl) { try { await claudeDl.save({ filename: name, data: blob }); return; } catch (e) { console.warn(e); } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+const download = (it) => saveBlob(it.blob, `${slug(it.event)}-360-${it.id}.${ext(it)}`);
+function makeTemplate() {
+  const W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgba(255,122,26,0.22)';
+  x.fillRect(0, 0, W, 96); x.fillRect(0, H - 96, W, 96); x.fillRect(0, 96, 72, H - 192); x.fillRect(W - 72, 96, 72, H - 192);
+  x.strokeStyle = 'rgba(255,122,26,0.95)'; x.lineWidth = 4; x.setLineDash([22, 16]); x.strokeRect(72, 96, W - 144, H - 192);
+  x.setLineDash([10, 12]); x.strokeStyle = 'rgba(255,255,255,0.55)'; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(W / 2, 96); x.lineTo(W / 2, H - 96); x.moveTo(72, H / 2); x.lineTo(W - 72, H / 2); x.stroke();
+  x.setLineDash([]); x.fillStyle = 'rgba(17,17,20,0.55)'; x.fillRect(110, H / 2 - 150, W - 220, 300);
+  x.fillStyle = '#FFFFFF'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = `700 44px ${FAM}`; x.fillText('Gabarit Orbit 360 · 1080 × 1920', W / 2, H / 2 - 80);
+  x.font = `500 32px ${FAM}`;
+  x.fillText('Zone transparente = la vidéo apparaît', W / 2, H / 2 - 10);
+  x.fillText('Textes et logos dans le cadre pointillé', W / 2, H / 2 + 40);
+  x.fillText('Supprimez ce calque avant d’exporter en PNG', W / 2, H / 2 + 90);
+  return new Promise((r) => c.toBlob(r, 'image/png'));
 }
 async function share(it) {
   const file = new File([it.blob], `${slug(it.event)}-360.${ext(it)}`, { type: it.mime });
@@ -5190,6 +5344,12 @@ function bindForm() {
       setK(k, val); save(); estimate(); if (k === 'color') buildSwatches();
     });
   });
+  document.querySelectorAll('input[name="ovmode"]').forEach((r) => {
+    r.checked = r.value === S.ovMode;
+    r.addEventListener('change', () => { S.ovMode = r.value; save(); syncOv(); });
+  });
+  syncOv();
+  $('#tplBtn').onclick = async () => { try { await document.fonts.load(`700 40px 'Space Grotesk'`); } catch (e) {} saveBlob(await makeTemplate(), 'gabarit-orbit360-1080x1920.png'); };
   document.querySelectorAll('input[name="music"]').forEach((r) => {
     r.checked = r.value === S.music;
     r.addEventListener('change', () => { S.music = r.value; save(); syncMusic(); });
@@ -5200,10 +5360,11 @@ function bindForm() {
     await putAsset(key, f).catch((e) => alert('Fichier non enregistré : ' + e.message));
     input.value = ''; await loadAssets(); if (after) after();
   });
-  fileTo($('#logoIn'), 'logo'); fileTo($('#frameIn'), 'frame'); fileTo($('#musicIn'), 'music', () => { S.music = 'fichier'; save(); document.querySelector('input[name="music"][value="fichier"]').checked = true; syncMusic(); });
+  fileTo($('#logoIn'), 'logo'); fileTo($('#frameIn'), 'frame', () => { S.ovMode = 'png'; save(); document.querySelector('input[name="ovmode"][value="png"]').checked = true; syncOv(); }); fileTo($('#musicIn'), 'music', () => { S.music = 'fichier'; save(); document.querySelector('input[name="music"][value="fichier"]').checked = true; syncMusic(); });
   $('#logoDel').onclick = async () => { await putAsset('logo', null); await loadAssets(); };
   $('#frameDel').onclick = async () => { await putAsset('frame', null); await loadAssets(); };
 }
+function syncOv() { $('#ovPng').hidden = S.ovMode !== 'png'; $('#ovInteg').hidden = S.ovMode === 'png'; }
 function syncMusic() { $('#musicBox').hidden = S.music !== 'fichier'; $('#musicStartBox').hidden = S.music !== 'fichier'; }
 
 /* ---------- Événements ---------- */
